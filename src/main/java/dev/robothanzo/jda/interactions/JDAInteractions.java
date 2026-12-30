@@ -15,6 +15,7 @@ import dev.robothanzo.jda.interactions.listeners.*;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.Permission;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.User;
@@ -26,6 +27,8 @@ import net.dv8tion.jda.api.events.interaction.command.UserContextInteractionEven
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.EntitySelectInteractionEvent;
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent;
+import net.dv8tion.jda.api.interactions.InteractionContextType;
+import net.dv8tion.jda.api.interactions.commands.DefaultMemberPermissions;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.CommandData;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
@@ -285,6 +288,16 @@ public class JDAInteractions {
         return subcommandGroups.values().toArray(SubcommandGroupData[]::new);
     }
 
+    private static <T extends CommandData> T restrict(T data, Permission[] defaultPermissions, boolean guildOnly) {
+        if (defaultPermissions.length > 0) {
+            data.setDefaultPermissions(DefaultMemberPermissions.enabledFor(defaultPermissions));
+        }
+        if (guildOnly) {
+            data.setContexts(InteractionContextType.GUILD);
+        }
+        return data;
+    }
+
     private CommandData[] collectCommands() {
         Map<String, CommandData> commands = new HashMap<>();
         for (Class<?> clazz : reflections.getTypesAnnotatedWith(Command.class)) {
@@ -293,9 +306,9 @@ public class JDAInteractions {
             if (commands.containsKey(commandName)) {
                 throw new IllegalArgumentException("Duplicate slash command: " + commandName);
             }
-            commands.put(commandName, Commands.slash(commandName, command.description().isEmpty() ? commandName : command.description())
+            commands.put(commandName, restrict(Commands.slash(commandName, command.description().isEmpty() ? commandName : command.description())
                     .addSubcommandGroups(collectSubcommandGroups(clazz, commandName))
-                    .addSubcommands(collectSubcommands(clazz, commandName)));
+                    .addSubcommands(collectSubcommands(clazz, commandName)), command.defaultPermissions(), command.guildOnly()));
         }
         for (Method method : reflections.getMethodsAnnotatedWith(Command.class)) {
             Command command = method.getAnnotation(Command.class);
@@ -303,8 +316,8 @@ public class JDAInteractions {
             if (commands.containsKey(commandName)) {
                 throw new IllegalArgumentException("Duplicate slash command: " + commandName);
             } else {
-                commands.put(commandName, Commands.slash(commandName, command.description().isEmpty() ? commandName : command.description())
-                        .addOptions(collectOptions(method)));
+                commands.put(commandName, restrict(Commands.slash(commandName, command.description().isEmpty() ? commandName : command.description())
+                        .addOptions(collectOptions(method)), command.defaultPermissions(), command.guildOnly()));
                 this.commands.put(commandName, method);
             }
         }
@@ -322,7 +335,7 @@ public class JDAInteractions {
             }
             MessageCtx ctx = method.getAnnotation(MessageCtx.class);
             String commandName = ctx.value().isEmpty() ? method.getName() : ctx.value();
-            ctxCommands.put(commandName, Commands.message(commandName));
+            ctxCommands.put(commandName, restrict(Commands.message(commandName), ctx.defaultPermissions(), ctx.guildOnly()));
             this.messageContextCommands.put(commandName, method);
         }
         for (Method method : reflections.getMethodsAnnotatedWith(UserCtx.class)) {
@@ -334,7 +347,7 @@ public class JDAInteractions {
             }
             UserCtx ctx = method.getAnnotation(UserCtx.class);
             String commandName = ctx.value().isEmpty() ? method.getName() : ctx.value();
-            ctxCommands.put(commandName, Commands.user(commandName));
+            ctxCommands.put(commandName, restrict(Commands.user(commandName), ctx.defaultPermissions(), ctx.guildOnly()));
             this.userContextCommands.put(commandName, method);
         }
         return ctxCommands.values().toArray(CommandData[]::new);

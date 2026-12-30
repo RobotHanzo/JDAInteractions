@@ -18,6 +18,21 @@ dependencies {
 }
 ```
 
+### Permissions and server-only commands
+
+`@Command`, `@UserCtx` and `@MessageCtx` accept `defaultPermissions` and `guildOnly`:
+
+```java
+@Command(description = "Server settings", defaultPermissions = Permission.MANAGE_SERVER, guildOnly = true)
+public class Settings {
+    @Subcommand(description = "Show the settings")
+    public void show(SlashCommandInteractionEvent event) { /* ... */ }
+}
+```
+
+Default permissions apply to a whole command, including all of its subcommands. They are only defaults: server admins
+can override them, so keep a permission check in the handler if access must not be widened.
+
 ### Examples
 
 Refer to the example folder for more information.
